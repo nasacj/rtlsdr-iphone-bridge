@@ -80,10 +80,13 @@ are for someone building a W board; each firmware's own README holds its details
   carries. `ap_credentials.c` draws 12 characters from the TRNG on first boot, keeps them in
   the PSM partition through lfs_kv, and the serial log prints them at every start;
   `BRIDGE_AP_KEY` in wifi_secrets.h overrides, `bridge_ap_newkey` at the shell forgets.
-- **Wi-Fi needs a deep buffer where Ethernet did not**: 1.75 MiB of the PSRAM behind a 1 MiB guard
-  over 0xa8201300, which Wi-Fi hardware zeroes every few minutes (bouffalo_sdk#272, see
-  firmware/bl618_rtl_udp/README.md); whole blocks
+- **Wi-Fi needs a deep buffer where Ethernet did not**: 2.75 MiB of the PSRAM; whole blocks
   dropped and counted when it fills, so a stall is a delay rather than a gap or a swapped I/Q.
+- **`main.c` stops the chip's unused CCI before anything else** (reset held, clock gated). Left
+  running, its floating inputs pick up UART pin activity and it zeroes the PSRAM word at
+  0xa8201300 every few minutes — Bouffalo's diagnosis and fix, bouffalo_sdk#272. SDKs after the
+  pinned one do the same in `System_Post_Init`; until then it is ours. Our own guess had been
+  the Wi-Fi hardware, because the writes stopped with Wi-Fi off: a correlation, not the cause.
 - **The BL618 runs its code from PSRAM** (`PSRAM_COPY_CODE`), and that is what made 2 MSPS
   fit. From flash, through a 32 KiB instruction cache the Wi-Fi transmit path does not fit
   in, `udp_sendto` cost ~420 us of CPU a datagram and the board peaked near 1.4 MSPS with the

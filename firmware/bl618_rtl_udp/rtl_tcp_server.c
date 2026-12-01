@@ -726,10 +726,6 @@ static void print_cpu(void)
     before_count = n;
 }
 
-// Guard checks that found the Wi-Fi word written (sample_ring.c), and how many status lines
-// since the last check: the guard is 1 MiB, so it is read once a minute, not every 5 s.
-static uint32_t g_guard_writes, g_guard_wait;
-
 static void print_status(void)
 {
     print_cpu();
@@ -748,17 +744,6 @@ static void print_status(void)
     }
     blog("usb transfers failed: %lu after arriving whole, %lu partly, %lu empty", (unsigned long)s.errors_full,
          (unsigned long)s.errors_partial, (unsigned long)s.errors_empty);
-    if (++g_guard_wait >= 60000 / STATUS_MS) {
-        g_guard_wait = 0;
-        uint32_t at = 0;
-        uint8_t value = 0;
-        uint32_t changed = sample_ring_guard_check(&at, &value);
-        if (changed) {
-            g_guard_writes++;
-            blog("ring guard written: %lu bytes, first at +0x%lx = 0x%02x (%lu times so far)", (unsigned long)changed,
-                 (unsigned long)at, value, (unsigned long)g_guard_writes);
-        }
-    }
     blog("wifi %s %s, dongle %s, %s; usb %llu B in, %lu blocks, %lu dropped, %lu bulk errors%s, %llu B lost; "
          "ring %lu KiB (peak %lu), %lu dropped; free KiB ocram %u wram %u psram %u",
          wifi_link_up() ? "up" : "down", wifi_link_address(),
@@ -903,11 +888,6 @@ uint32_t rtl_tcp_server_interruptions(void)
 void rtl_tcp_server_start(void)
 {
     build_magnitude_table();
-    sample_ring_guard_fill();
-    int placement = sample_ring_wifi_word_placement();
-    blog("ring guard %s 0xa8201300, the word Wi-Fi zeroes", placement > 0 ? "covers"
-                                                          : placement < 0 ? "MISSES: the ring holds"
-                                                                          : "does not cover (outside the ring too)");
     // The copy task outranks the server: a full set of staging buffers is lost samples,
     // a full ring is only a delay.
     xTaskCreate(copy_task, "copy", 1024, NULL, 20, NULL);

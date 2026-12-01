@@ -9,7 +9,7 @@ RTL-SDR 插在模组的高速 USB 上，板子在 Wi-Fi 上提供原样的 `rtl_
 ```
 RTL-SDR ──USB 2.0 高速──▶ BL618 ──Wi-Fi──▶ iPhone 上的 rtl_tcp App
                          ├ CherryUSB 主机 + librtlsdr（和 Teensy 用的是同一份）
-                         ├ 4 MB PSRAM：程序代码 1.1 MB（开机从 flash 拷来）+ 1 MB 保护区 + 1.75 MB 环形缓冲，扛 Wi-Fi 的抖动
+                         ├ 4 MB PSRAM：程序代码 1.1 MB（开机从 flash 拷来）+ 2.75 MB 环形缓冲，扛 Wi-Fi 的抖动
                          ├ lwIP TCP，端口 1234：rtl_tcp
                          └ 端口 1235：rtl_udp（命令 TCP，采样 UDP）
 ```
@@ -39,7 +39,7 @@ RTL-SDR ──USB 2.0 高速──▶ BL618 ──Wi-Fi──▶ iPhone 上的 r
   WRAM 约 2 KB：**SRAM 已经没有余量**，再加东西要先看这几个数。
 
 编译：XuanTie GCC v2.6.1，SDK 版本固定（见 `tools/fetch-deps.sh`），我们自己的代码零警告。代码（`CONFIG_PSRAM_COPY_CODE`）
-和 1.75 MB 环形缓冲（前面是 1 MB 保护区，见下文"PSRAM 里被 Wi-Fi 写坏的一个字"）在 PSRAM，96 KB USB 暂存缓冲在不经缓存的 SRAM 别名区。
+和 2.75 MB 环形缓冲在 PSRAM，96 KB USB 暂存缓冲在不经缓存的 SRAM 别名区。
 
 ## 接线
 
@@ -117,21 +117,20 @@ Ai-M61 用的也是它，40 MHz 晶振、UART0 在 GPIO21/22、PSRAM 初始化�
   共用一个通道。绿灯不再使用。
 - 快闪每秒 5 次，呼吸 3 秒一次。代码在 `led.c`。
 
-## PSRAM 里被 Wi-Fi 写坏的一个字
+## PSRAM 里被写坏的一个字（已修复）
 
-**Wi-Fi 运行时，PSRAM 地址 `0xa8201300` 上的 4 个字节每隔 1 到 4 分钟会被写成 0**，板子空闲时也一样。
-写它的东西不在我们的代码里，也不是 CPU：2026-11-03 逐项排除过，已报给博流（[bouffalo_sdk#272](https://github.com/bouffalolab/bouffalo_sdk/issues/272)）。
+**PSRAM 地址 `0xa8201300` 上的 4 个字节曾经每隔 1 到 4 分钟被写成 0**，板子空闲时也一样。原因是博流查出来的
+（[bouffalo_sdk#272](https://github.com/bouffalolab/bouffalo_sdk/issues/272)）：芯片里一个没用到的片间接口（CCI）
+输入悬空，UART 引脚上的活动会让它往总线上写数据。修复是开机时让它保持复位并关掉时钟（`main.c` 的
+`cci_disable`，`GLB swrst_s1` 第 8 位置 1、`cgen_m` 第 4 位清 0），博流之后的 SDK 会在 `System_Post_Init` 里自己做。
 
 - **现象**：计数器测试里大约每 10 分钟有 4 个字节变成 0，前后的数据都完好，所以只有逐字节核对才看得出来。
   收台时就是偶尔两个采样变成 0，人耳听不出来。
-- **排除过程**：换了五种内存布局，地址始终不变；固件里搜不到这个地址常量；硬件观察点（开机自检有效）没有触发，
-  说明不是任务里的 CPU 写入；包住中断分发函数，每个中断前后这个字都没变；拔掉 RTL-SDR 照样发生；
-  **不启动 Wi-Fi 就完全不发生**。所以最可能是 Wi-Fi 硬件的 DMA，在闭源库里，这里修不了。
-- **规避**：`sample_ring.c` 在环形缓冲前面放了 1 MB 保护区盖住这个地址，环形缓冲因此从 2 MB 缩到 1.75 MB。
-  开机日志会打 `ring guard covers 0xa8201300`；如果哪天代码大小变化让保护区盖不住了，这一行会变成 `MISSES`。
-  状态行每分钟检查一次保护区，被写过就打印 `ring guard written: … +0x… = 0x00`，所以这个问题还在不在，看日志就知道。
-- 修复后实测（2026-11-03）：rtl_udp 1.024 / 2.0 MSPS 各 60 秒、rtl_tcp 1.024 MSPS 30 秒、幅度格式 2.0 MSPS 30 秒，
-  全部零丢失、内容全对。
+- **我们当时的排查**：换了五种内存布局，地址始终不变；固件里搜不到这个地址常量；硬件观察点没有触发，说明不是
+  CPU 写入；每个中断前后这个字都没变；拔掉 RTL-SDR 照样发生；不启动 Wi-Fi 就不发生——据此猜是 Wi-Fi 硬件，
+  这一点猜错了：博流说和 Wi-Fi 无关，和 UART 有关（接 FT232 比 CH340 更容易出）。
+- **修复前的规避**（2026-11-03 到 12-01）：环形缓冲前面放 1 MB 保护区盖住这个地址，每分钟检查一次有没有被写。
+  关掉 CCI 以后，空闲一小时保护区一次都没被写过，于是去掉保护区，这 1 MB 还给环形缓冲。
 - 查的过程中先后猜错了三次（扫描结果数组越界、USB 暂存缓冲、环形缓冲本身），每次都是被下一组数据推翻的；
   最后定位到地址，靠的是板子在发包前自己核对计数器，并打印出错字节的绝对地址。
 
@@ -142,7 +141,7 @@ Ai-M61 用的也是它，40 MHz 晶振、UART0 在 GPIO21/22、PSRAM 初始化�
 | `rtl_usb.c` | CherryUSB 类驱动：给 librtlsdr 的同步控制传输；批量 IN 端点一次挂一个 32 KB 传输，完成就在中断里挂下一个 |
 | `libusb_shim.c` | librtlsdr 要的 libusb 接口，和 Teensy 版用同一个头文件 |
 | `../common/librtlsdr/` | 原样的 librtlsdr，两个固件共用这一份，不复制 |
-| `sample_ring.c` | PSRAM 里 1.75 MB 的环形缓冲和它前面的 1 MB 保护区：Wi-Fi 跟不上时整块丢弃并计数，I/Q 不会错位；还记下每个缺口在流里的位置，给 rtl_udp 用 |
+| `sample_ring.c` | PSRAM 里 2.75 MB 的环形缓冲：Wi-Fi 跟不上时整块丢弃并计数，I/Q 不会错位；还记下每个缺口在流里的位置，给 rtl_udp 用 |
 | `rtl_tcp_server.c` | 拷贝任务（USB → PSRAM）和服务任务（rtl_tcp / rtl_udp 会话、命令、发样本、各种断开）；协议格式写在文件开头 |
 | `led.c` | 三个指示灯，每 20 ms 看一次 Wi-Fi、RTL-SDR、会话和两种丢块计数；蓝灯和白灯的呼吸用 PWM |
 | `wifi_link.c` | 连热点或自己开热点；连上后关掉 Wi-Fi 省电模式；在有地址的网络上广播 `rtlsdr.local` |
@@ -155,8 +154,8 @@ Ai-M61 用的也是它，40 MHz 晶振、UART0 在 GPIO21/22、PSRAM 初始化�
    （硬件连续跑两个 16 KB 的 qTD），两个传输交接时有一个很短的空档。**会不会丢数据要用计数器测试回答。**
    如果丢，就要自己写一个常驻 QH 加循环 qTD 链的流式驱动，USBHost_t36 和 Linux 都是这么做的。
 2. **Wi-Fi 不像网线那样匀速**，重传、邻居的信标、手机省电都会让链路停几十到几百毫秒。所以 USB 和 TCP 之间加了
-   PSRAM 里 1.75 MB 的缓冲：2.4 MSPS 下能扛 0.38 秒，1.024 MSPS 下 0.9 秒（原来是 3 MB，代码挪进 PSRAM 后让出了 1 MB，
-   2026-11-03 又让出 0.25 MB 给保护区）。
+   PSRAM 里 2.75 MB 的缓冲：2.4 MSPS 下能扛 0.6 秒，1.024 MSPS 下 1.4 秒（原来是 3 MB，代码挪进 PSRAM 后让出了 1 MB；
+   2026-11-03 到 12-01 之间前面还垫着 1 MB 保护区，见下文）。
 
 ## rtl_udp（端口 1235）
 

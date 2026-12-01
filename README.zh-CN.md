@@ -47,13 +47,6 @@ RTL-SDR 的 I/Q 每个采样 2 字节，2.4 MSPS 就是 38.4 Mbit/s，刚好卡�
 为什么 UDP 也跑不满：UDP 本身不等确认，但 Wi-Fi 这一层每发一帧都要对方回一个确认（ACK），
 收不到就重传。这是 802.11 的规定，换协议绕不开。广播帧不用确认，可它只能按 1–6 Mbit/s 的基本速率发，更慢。
 
-## 已知问题
-
-Wi-Fi 运行时，CPU 以外的某个东西（最可能是 Wi-Fi 硬件）每隔几分钟会把 PSRAM 里固定地址 `0xa8201300`
-上的 4 个字节写成 0。固件不在那里放采样数据：用 1 MB 保护区盖住了这个地址，开机日志会打
-`ring guard covers 0xa8201300`。已报给博流：[bouffalo_sdk#272](https://github.com/bouffalolab/bouffalo_sdk/issues/272)，
-排查过程见 [firmware/bl618_rtl_udp/README.md](firmware/bl618_rtl_udp/README.md#psram-里被-wi-fi-写坏的一个字)。
-
 ## 需要准备的东西
 
 | 东西 | 说明 | 参考价 |

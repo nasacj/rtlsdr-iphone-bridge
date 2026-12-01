@@ -8,8 +8,8 @@
 // hundreds of milliseconds. At 2.4 MSPS that is 4.8 MB a second arriving regardless, and
 // the BL618's 532 KiB of SRAM is shared with lwIP and the Wi-Fi stack. The Ai-M61 module's
 // 4 MiB of PSRAM is what turns a stall into a delay rather than a gap. 3 MiB by default;
-// 1.75 MiB in the shipped build (CMakeLists.txt), behind a 1 MiB guard, where the code runs
-// from PSRAM too — 0.38 s at 2.4 MSPS and 0.9 s at 1.024.
+// 2.75 MiB in the shipped build (CMakeLists.txt), where the code runs from PSRAM too —
+// 0.6 s at 2.4 MSPS and 1.4 s at 1.024.
 //
 // **Whole blocks or nothing.** A block that does not fit is dropped entire and counted, so
 // the stream stays an exact copy of what the dongle sent minus counted gaps — and, since
@@ -56,15 +56,6 @@ void sample_ring_consume(uint32_t length);
 
 // Consumer, at the start of a session: forget everything waiting, gaps included.
 void sample_ring_clear(void);
-
-// The guard in front of the ring (sample_ring.c says why): fill once at start, then check.
-// The check returns how many bytes no longer hold the pattern, the first one's offset and
-// value, and restores them, so each call reports only what was written since the last.
-void sample_ring_guard_fill(void);
-uint32_t sample_ring_guard_check(uint32_t *first, uint8_t *value);
-// Where the word Wi-Fi zeroes falls: 1 inside the guard (as it should), -1 inside the ring
-// (samples there will be corrupted), 0 outside both.
-int sample_ring_wifi_word_placement(void);
 
 uint32_t sample_ring_used(void);
 uint32_t sample_ring_dropped_blocks(void);

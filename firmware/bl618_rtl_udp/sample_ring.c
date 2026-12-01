@@ -12,29 +12,11 @@
 #define RING_PLACEMENT __attribute__((aligned(64)))
 #endif
 
-// **A guard in front of the ring, because Wi-Fi zeroes one fixed word of PSRAM.**
-// While Wi-Fi runs, the aligned 32-bit word at 0xa8201300 is written with zero every one to
-// four minutes, idle or not: in the counter test that was 4 bytes of samples gone about
-// every ten minutes, silently, since the stream around them was intact. Measured on
-// 2026-11-03, step by step: the address stayed the same through five memory layouts; it is
-// not in the image as a constant; a hardware trigger on it, proven by a self-test, never
-// fired, so no CPU store from a task wrote it; the word did not change during any
-// interrupt handler; it happened with no RTL-SDR plugged in; and it stopped entirely with
-// Wi-Fi not started. So the writer is very likely the Wi-Fi hardware's DMA, inside the
-// prebuilt library, and not fixable here. What is fixable is what lies at that address:
-// the guard, filled with a pattern and checked (sample_ring_guard_check), so the write
-// costs nothing and is still reported. One variable holds guard then ring, so their order
-// cannot change; CMakeLists.txt sizes the guard to cover the address.
-#define SAMPLE_RING_WIFI_WORD 0xa8201300u
-#ifndef SAMPLE_RING_GUARD
-#define SAMPLE_RING_GUARD (16u * 1024u)
-#endif
-#define GUARD_PATTERN 0xA5u
-RING_PLACEMENT static struct {
-    uint8_t guard[SAMPLE_RING_GUARD];
-    uint8_t ring[SAMPLE_RING_BYTES];
-} g_memory;
-#define g_ring g_memory.ring
+// The ring starts where the section does. It used to sit behind a 1 MiB guard over
+// 0xa8201300, a word of PSRAM that was zeroed every few minutes: the chip's unused
+// chip-to-chip interface (CCI) writing to the bus, which main.c now stops at boot
+// (bouffalo_sdk#272).
+RING_PLACEMENT static uint8_t g_ring[SAMPLE_RING_BYTES];
 
 // Positions run over [0, 2 * size), so full and empty are told apart without a spare
 // byte. **Not free-running counters taken modulo the size**: 3 MiB does not divide 2^32,
@@ -149,37 +131,6 @@ void sample_ring_clear(void)
     // Gaps already announced lie in what was just discarded. One the producer announces
     // after this belongs to data after it and is kept.
     g_gap_tail = g_gap_head;
-}
-
-void sample_ring_guard_fill(void) { memset(g_memory.guard, GUARD_PATTERN, sizeof g_memory.guard); }
-
-int sample_ring_wifi_word_placement(void)
-{
-    uintptr_t word = SAMPLE_RING_WIFI_WORD;
-    uintptr_t guard = (uintptr_t)g_memory.guard, ring = (uintptr_t)g_memory.ring;
-    if (word >= guard && word + 4 <= guard + sizeof g_memory.guard) {
-        return 1;
-    }
-    if (word + 4 > ring && word < ring + sizeof g_memory.ring) {
-        return -1;
-    }
-    return 0;
-}
-
-uint32_t sample_ring_guard_check(uint32_t *first, uint8_t *value)
-{
-    uint32_t changed = 0;
-    for (uint32_t i = 0; i < sizeof g_memory.guard; i++) {
-        if (g_memory.guard[i] != GUARD_PATTERN) {
-            if (changed == 0) {
-                *first = i;
-                *value = g_memory.guard[i];
-            }
-            changed++;
-            g_memory.guard[i] = GUARD_PATTERN;  // so the next check reports only new writes
-        }
-    }
-    return changed;
 }
 
 uint32_t sample_ring_used(void) { return used_between(g_head, g_tail); }

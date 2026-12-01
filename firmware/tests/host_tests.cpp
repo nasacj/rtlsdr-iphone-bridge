@@ -341,22 +341,6 @@ static void test_sample_ring_gaps_stay_exact_under_sustained_overflow() {
               (unsigned long long)dropped_samples, (unsigned long long)reported);
 }
 
-// The guard in front of the ring catches writes from outside it, so the ring's own traffic
-// must never touch it — wrapping, overflowing and clearing included — or every report from
-// the board would be a false alarm.
-static void test_sample_ring_never_writes_its_guard() {
-  sample_ring_guard_fill();
-  sample_ring_clear();
-  for (int round = 0; round < 50; round++) {
-    sample_ring_push(block((uint8_t)round, 1500).data(), 1500);   // wraps and overflows a 4096-byte ring
-    drain_ring();
-  }
-  sample_ring_clear();
-  uint32_t at = 0;
-  uint8_t value = 0;
-  CHECK(sample_ring_guard_check(&at, &value) == 0);
-}
-
 int main() {
   test_header();
   test_parser_split_and_batched();
@@ -373,7 +357,6 @@ int main() {
   test_sample_ring_usb_loss_is_a_gap_where_it_happened();
   test_sample_ring_clear_forgets_gaps_and_tcp_skips_them();
   test_sample_ring_gaps_stay_exact_under_sustained_overflow();
-  test_sample_ring_never_writes_its_guard();
   if (failures) { std::printf("%d failure(s)\n", failures); return 1; }
   std::printf("all host tests passed\n");
   return 0;

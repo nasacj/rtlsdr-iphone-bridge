@@ -7,13 +7,10 @@ sdk_add_compile_definitions(-DHIGH_PERFORMANCE_PBUF=1)
 sdk_add_compile_definitions(-DSHELL_THREAD_PRIO=5)
 
 # Code copied into PSRAM (defconfig) takes 1.1 MiB of its 4. The rest is the sample ring,
-# 1.75 MiB (0.38 s at 2.4 MSPS, 0.9 s at 1.024), behind a 1 MiB guard: while Wi-Fi runs,
-# something outside the CPU zeroes the word at 0xa8201300 every few minutes (sample_ring.c),
-# and the guard puts that address where no sample is kept. The guard covers it as long as
-# the ring's section starts within 1 MiB below it, which is 70 KiB of slack in code size;
-# the boot log says whether it does.
+# 2.75 MiB (0.6 s at 2.4 MSPS, 1.4 s at 1.024). It was 1.75 MiB behind a 1 MiB guard until the word at
+# 0xa8201300 stopped being zeroed (main.c, bouffalo_sdk#272).
 if(CONFIG_PSRAM_COPY_CODE)
-    sdk_add_compile_definitions(-DSAMPLE_RING_BYTES=1835008u -DSAMPLE_RING_GUARD=1048576u)
+    sdk_add_compile_definitions(-DSAMPLE_RING_BYTES=2883584u)
 endif()
 
 # librtlsdr: the one vendored copy, shared with the Teensy build, unmodified. Its

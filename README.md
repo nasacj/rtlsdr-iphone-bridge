@@ -55,14 +55,6 @@ Why UDP does not fill the link either: UDP itself waits for no acknowledgement, 
 must be acknowledged by the receiver or it is retransmitted; that is 802.11, and no protocol above it avoids it.
 Broadcast frames are not acknowledged, but they go at the 1–6 Mbit/s basic rate, which is slower still.
 
-## Known issue
-
-While Wi-Fi runs, something outside the CPU (most likely the Wi-Fi hardware) zeroes one fixed
-4-byte word of PSRAM, at `0xa8201300`, every few minutes. The firmware keeps no samples there: a
-1 MB guard covers that address, and the boot log says `ring guard covers 0xa8201300`. Reported
-upstream as [bouffalo_sdk#272](https://github.com/bouffalolab/bouffalo_sdk/issues/272); the
-details are in [firmware/bl618_rtl_udp/README.md](firmware/bl618_rtl_udp/README.md) (in Chinese).
-
 ## What you need
 
 | Item | Notes | Approx. |
