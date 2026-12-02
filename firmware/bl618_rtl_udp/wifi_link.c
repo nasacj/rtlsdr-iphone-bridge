@@ -27,16 +27,12 @@
 #include <lwip/tcpip.h>
 
 #include "async_event.h"
-#include "rfparam_adapter.h"
 #include "wifi_mgmr.h"
 #include "wifi_mgmr_ext.h"
 
 #include "ap_credentials.h"
 #include "bridge_config.h"
 
-extern void wifi_task_create(void);
-extern int fhost_init(void);
-extern int wifi_mgmr_task_start(void);
 
 static volatile bool g_manager_ready;
 static volatile bool g_sta_up;
@@ -124,8 +120,8 @@ static void mdns_publish(void *arg)
 // `xQueueGenericSend` asserted. `wifi_mgmr_sta_ps_exit` and `wifi_sta_ip4_addr_get` were
 // in the same handler and are binary-only, so whether they wait cannot be read — the rule
 // is therefore structural rather than call by call: here, flag stores and nothing else.
-// `wifi_mgmr_task_start` is the one exception, made exactly where the SDK's own examples
-// make it (examples/wifi/sta/wifi_tcp/main.c).
+// (`wifi_mgmr_task_start` used to be the one exception; from SDK v2.3.40 the SDK starts the
+// manager itself before main().)
 //
 // Events of one kind arriving faster than link_task's 50 ms poll merge into one, which
 // costs a duplicate log line at most: each handler reads the current state, not a count.
@@ -145,9 +141,6 @@ static void wifi_event(async_input_event_t ev, void *priv)
 {
     (void)priv;
     switch (ev->code) {
-        case CODE_WIFI_ON_INIT_DONE:
-            wifi_mgmr_task_start();
-            break;
         case CODE_WIFI_ON_MGMR_DONE:
             g_manager_ready = true;
             break;
@@ -268,23 +261,16 @@ static void link_task(void *param)
     }
 }
 
-static void firmware_task(void *param)
-{
-    (void)param;
-    async_register_event_filter(EV_WIFI, wifi_event, NULL);
-    wifi_task_create();
-    fhost_init();
-    vTaskDelete(NULL);
-}
-
+// The SDK brings Wi-Fi up before main() (SYSINIT, SDK v2.3.40 on): RF parameters, the
+// firmware task, tcpip_init, fhost and the manager are all running by the time this is
+// called, and CODE_WIFI_ON_MGMR_DONE is posted after main() returns, which is when
+// link_task starts choosing a network.
 int wifi_link_start(void)
 {
-    if (rfparam_init(0, NULL, 0) != 0) {
-        printf("[wifi] RF init failed\r\n");
+    if (async_register_event_filter(EV_WIFI, wifi_event, NULL) != 0) {
+        printf("[wifi] could not register for Wi-Fi events\r\n");
         return -1;
     }
-    tcpip_init(NULL, NULL);
-    xTaskCreate(firmware_task, "wifi_fw", 1024, NULL, 10, NULL);
     xTaskCreate(link_task, "wifi_link", 1024, NULL, 9, NULL);
     return 0;
 }

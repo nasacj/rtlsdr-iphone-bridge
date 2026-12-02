@@ -23,7 +23,6 @@
 #include <string.h>
 
 #include "bflb_efuse.h"
-#include "bflb_mtd.h"
 #include "bflb_sec_trng.h"
 #include "lfs_kv.h"
 #include "shell.h"
@@ -53,11 +52,9 @@ static bool valid_key(const char *key, size_t length)
 static void kv_init_once(void)
 {
     if (!g_kv_ready) {
-        bflb_mtd_init();
-        g_kv_ready = lfs_kv_init() == LFS_KV_OK;
-        if (!g_kv_ready) {
-            printf("[wifi] PSM storage unavailable: the password will not survive a reboot\r\n");
-        }
+        // The SDK mounts the PSM partition before main() (SYSINIT) and logs if it cannot;
+        // a failure then shows here as lfs_kv_set_blob failing, which is reported below.
+        g_kv_ready = true;
     }
 }
 

@@ -54,7 +54,7 @@ rsync -a --delete -e "ssh $ssh_opts" --exclude 'firmware/deps/' --exclude 'build
   "$repo/" "$host:$remote/"
 ssh $ssh_opts "$host" "set -e
   F=\$HOME/$remote/firmware
-  export PATH=\$F/deps/xuantie-gcc-2.6.1/bin:\$PATH
+  export PATH=\$F/deps/gcc-riscv-14.3.0/bin:\$PATH
   cd \$F/bl618_rtl_udp
   rm -rf build
   if ! make -j\$(nproc) > build.log 2>&1; then

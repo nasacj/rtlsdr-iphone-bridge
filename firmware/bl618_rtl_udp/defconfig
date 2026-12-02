@@ -1,5 +1,12 @@
-# Wi-Fi, lwIP, FreeRTOS, the shell: what every SDK Wi-Fi example uses.
--include $(BL_SDK_BASE)/examples/wifi/defconfig
+# Wi-Fi, lwIP, FreeRTOS, the shell, as examples/wifi/wifi_sta sets them. SDK v2.3.40 removed the
+# shared examples/wifi/defconfig this used to -include (silently: -include does not fail), and
+# CONFIG_WIFI now brings in the rest. The two TLS settings are the SDK's Picolibc TLS errno.
+CONFIG_WIFI =y
+CONFIG_POSIX =y
+CONFIG_SHELL =y
+CONFIG_PING =y
+CONFIG_FREERTOS_TLS_POINTERS =1
+CONFIG_FREERTOS_TLS_DELETE_CALLBACKS =y
 
 # The Ai-M61-32S's 4 MiB of PSRAM, for the sample ring (sample_ring.h).
 CONFIG_PSRAM =y

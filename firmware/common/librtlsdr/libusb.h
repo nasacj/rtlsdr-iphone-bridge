@@ -17,7 +17,7 @@
 #include <stdint.h>
 // struct timeval only, from newlib, rather than <sys/time.h>: the Bouffalo SDK's POSIX layer
 // takes over <sys/time.h> and brings in a second <signal.h> that collides with the one
-// librtlsdr.c includes. Both firmwares' toolchains are newlib.
+// librtlsdr.c includes. The Teensy's newlib and the BL618's Picolibc both have it.
 #include <sys/_timeval.h>
 #include <sys/types.h>
 

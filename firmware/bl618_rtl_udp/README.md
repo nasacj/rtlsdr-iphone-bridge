@@ -35,10 +35,10 @@ RTL-SDR ──USB 2.0 高速──▶ BL618 ──Wi-Fi──▶ iPhone 上的 r
   详见下文“rtl_udp”。
 - 上板后修掉的三个问题：Wi-Fi 事件回调里调用了会等待的函数（热点一起来就死机）；拔 dongle 时控制传输可能用到
   CherryUSB 刚删掉的锁；lwIP 堆从 64 KB 加到 80 KB（发送时每秒分配失败约 600 次）。
-- 状态行每 5 秒打印三个堆的剩余量（`free KiB ocram … wram … psram …`）。热点模式下 OCRAM 只剩约 20 KB，
+- 状态行每 5 秒打印三个堆的剩余量（`free KiB ocram … wram … psram …`）。热点模式下 OCRAM 只剩约 18 KB（SDK v2.3.40；之前约 21 KB），
   WRAM 约 2 KB：**SRAM 已经没有余量**，再加东西要先看这几个数。
 
-编译：XuanTie GCC v2.6.1，SDK 版本固定（见 `tools/fetch-deps.sh`），我们自己的代码零警告。代码（`CONFIG_PSRAM_COPY_CODE`）
+编译：博流 GCC 14.3（Picolibc），SDK v2.3.40，版本固定（见 `tools/fetch-deps.sh`），我们自己的代码零警告。代码（`CONFIG_PSRAM_COPY_CODE`）
 和 2.75 MB 环形缓冲在 PSRAM，96 KB USB 暂存缓冲在不经缓存的 SRAM 别名区。
 
 ## 接线
@@ -57,11 +57,16 @@ RTL-SDR ──USB 2.0 高速──▶ BL618 ──Wi-Fi──▶ iPhone 上的 r
 在 x86_64 Linux 上编（验证过的是 CentOS Stream 9）。
 工具链来自博流官方的 [toolchain Release](https://github.com/bouffalolab/toolchain/releases/tag/default)：
 
-- **必须用 v2.6.1，不能用更新的 v2.10.2。** SDK 预编译好的 Wi-Fi 库 `libmacsw_bl616.a` 是 GCC 10.2（v2.6.1）
-  生成的 LTO 中间代码，v2.10.2 的 GCC 10.4 链接时直接拒绝（`LTO version 9.0 instead of the expected 9.4`）。
-  2026-10-27 在 Ubuntu 24.04 容器里实测：我们自己的代码用 v2.10.2 能编过，链接这一步过不去。
-  （v2.10.2 另外还需要 glibc 2.36，CentOS 9 只有 2.34。）
-- 那里的 macOS 版只有 arm64，只能在 Apple 芯片的 Mac 上用；Intel Mac 用不了。
+- **用 `gcc-riscv-14.3.0`（GCC 14.3 + Picolibc）。** SDK 从 v2.3.40 起只支持这一个编译器（SDK 里的
+  `docs/standard_riscv_toolchain.md`），预编译的 Wi-Fi 库 `libmacsw_bl616.a` 也是 GCC 14.3 编的，所以 SDK
+  版本和编译器必须一起换。在那之前用的是 XuanTie GCC v2.6.1，原因相同：旧 SDK 的 Wi-Fi 库是 GCC 10.2 的
+  LTO 中间代码，更新的 v2.10.2 链接时直接拒绝。
+- 那里也有 arm64 Linux 和 Apple 芯片 macOS 版，`fetch-deps.sh` 只取 x86_64 Linux 版，其它没有试过；
+  Intel Mac 没有对应版本。
+- **SDK v2.3.40 起，`main()` 之前 SDK 已经把板子起好了**（SYSINIT）：时钟、PSRAM、分区表、lfs_kv、
+  RF 参数、Wi-Fi 固件和管理任务、`tcpip_init`。`main()` 在调度器启动后作为任务运行，起好我们的任务就返回。
+  `defconfig` 用 `CONFIG_WIFI=y`（同 `examples/wifi/wifi_sta`）：以前 `-include` 的 `examples/wifi/defconfig`
+  在新 SDK 里没了，而 `-include` 找不到文件不报错，结果 FreeRTOS 和 shell 都没打开。
 
 在 Mac 上改代码时，`firmware/tools/build-all.sh` 会把代码同步到编译机、编好，同时编 Teensy 那一块。
 编译机是 `ssh` 能直接登录的名字，写在 `firmware/tools/build-host`（一行，不提交），或者用环境变量
@@ -121,8 +126,9 @@ Ai-M61 用的也是它，40 MHz 晶振、UART0 在 GPIO21/22、PSRAM 初始化�
 
 **PSRAM 地址 `0xa8201300` 上的 4 个字节曾经每隔 1 到 4 分钟被写成 0**，板子空闲时也一样。原因是博流查出来的
 （[bouffalo_sdk#272](https://github.com/bouffalolab/bouffalo_sdk/issues/272)）：芯片里一个没用到的片间接口（CCI）
-输入悬空，UART 引脚上的活动会让它往总线上写数据。修复是开机时让它保持复位并关掉时钟（`main.c` 的
-`cci_disable`，`GLB swrst_s1` 第 8 位置 1、`cgen_m` 第 4 位清 0），博流之后的 SDK 会在 `System_Post_Init` 里自己做。
+输入悬空，UART 引脚上的活动会让它往总线上写数据。修复是开机时让它保持复位并关掉时钟（`GLB swrst_s1` 第 8 位置 1、
+`cgen_m` 第 4 位清 0）。SDK 从 v2.3.40 起在 `System_Post_Init` 里做这件事；在那之前由我们的 `main.c` 自己做，
+所以不要把 SDK 锁回 v2.3.40 以前的版本。
 
 - **现象**：计数器测试里大约每 10 分钟有 4 个字节变成 0，前后的数据都完好，所以只有逐字节核对才看得出来。
   收台时就是偶尔两个采样变成 0，人耳听不出来。

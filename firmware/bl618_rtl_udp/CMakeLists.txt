@@ -8,7 +8,7 @@ sdk_add_compile_definitions(-DSHELL_THREAD_PRIO=5)
 
 # Code copied into PSRAM (defconfig) takes 1.1 MiB of its 4. The rest is the sample ring,
 # 2.75 MiB (0.6 s at 2.4 MSPS, 1.4 s at 1.024). It was 1.75 MiB behind a 1 MiB guard until the word at
-# 0xa8201300 stopped being zeroed (main.c, bouffalo_sdk#272).
+# 0xa8201300 stopped being zeroed (the SDK now stops the CCI at boot, bouffalo_sdk#272).
 if(CONFIG_PSRAM_COPY_CODE)
     sdk_add_compile_definitions(-DSAMPLE_RING_BYTES=2883584u)
 endif()

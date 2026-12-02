@@ -51,10 +51,16 @@ are for someone building a W board; each firmware's own README holds its details
   `firmware/bl618_rtl_udp/` on the Bouffalo SDK (pinned in `tools/fetch-deps.sh`) with
   CherryUSB, sharing `common/librtlsdr/` and its `libusb.h` with the Teensy build —
   one copy, two shims. **Builds and links (2026-10-27) on an x86_64 CentOS
-  Stream 9 build host (its ssh name in the untracked `firmware/tools/build-host`), with XuanTie GCC v2.6.1. Never run.** v2.6.1 is required, not chosen: the SDK's
-  prebuilt Wi-Fi library is GCC 10.2 LTO bytecode and v2.10.2 (GCC 10.4) will not link it —
-  measured in an Ubuntu 24.04 container, where our own sources compiled and the link failed. Two things only hardware answers: whether
-  2.4 GHz single-stream Wi-Fi sustains 32–38 Mbit/s, and whether the gap below loses samples.
+  Stream 9 build host (its ssh name in the untracked `firmware/tools/build-host`), with Bouffalo's
+  GCC 14.3 + Picolibc.** From SDK v2.3.40 that compiler is the only one the SDK supports and its
+  prebuilt Wi-Fi library is GCC 14.3 code, so the SDK pin and the compiler move together; before
+  it, XuanTie GCC v2.6.1 was required for the same reason (GCC 10.2 LTO bytecode).
+- **From SDK v2.3.40 the SDK starts the board before `main()` (SYSINIT)**: clocks, PSRAM, the
+  partition table, lfs_kv, RF parameters, the Wi-Fi firmware and manager, and `tcpip_init`.
+  `main()` runs as a task with the scheduler already up, starts ours and returns; calling
+  `board_init`, `tcpip_init`, `wifi_task_create` and the like again is deprecated and was
+  removed. Its defconfig takes `CONFIG_WIFI=y` as `examples/wifi/wifi_sta` does — the shared
+  `examples/wifi/defconfig` it used to `-include` is gone, and `-include` did not say so.
 - **Both firmwares share `firmware/common/librtlsdr/` (upstream, unmodified) and its `libusb.h`
   (the interface each board implements), and that is deliberate — copying it per board would
   leave one copy without the next upstream fix.** The cost is that a change there can break
@@ -82,10 +88,10 @@ are for someone building a W board; each firmware's own README holds its details
   `BRIDGE_AP_KEY` in wifi_secrets.h overrides, `bridge_ap_newkey` at the shell forgets.
 - **Wi-Fi needs a deep buffer where Ethernet did not**: 2.75 MiB of the PSRAM; whole blocks
   dropped and counted when it fills, so a stall is a delay rather than a gap or a swapped I/Q.
-- **`main.c` stops the chip's unused CCI before anything else** (reset held, clock gated). Left
-  running, its floating inputs pick up UART pin activity and it zeroes the PSRAM word at
-  0xa8201300 every few minutes — Bouffalo's diagnosis and fix, bouffalo_sdk#272. SDKs after the
-  pinned one do the same in `System_Post_Init`; until then it is ours. Our own guess had been
+- **The SDK stops the chip's unused CCI at boot** (`System_Post_Init`, v2.3.40 on: reset held,
+  clock gated). Left running, its floating inputs pick up UART pin activity and it zeroes the
+  PSRAM word at 0xa8201300 every few minutes — Bouffalo's diagnosis and fix, bouffalo_sdk#272;
+  `main.c` did it itself until that release. Do not pin an SDK older than v2.3.40. Our own guess had been
   the Wi-Fi hardware, because the writes stopped with Wi-Fi off: a correlation, not the cause.
 - **The BL618 runs its code from PSRAM** (`PSRAM_COPY_CODE`), and that is what made 2 MSPS
   fit. From flash, through a 32 KiB instruction cache the Wi-Fi transmit path does not fit

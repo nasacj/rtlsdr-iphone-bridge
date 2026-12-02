@@ -344,11 +344,24 @@ def main():
     command(sock, SET_SAMPLE_RATE, rate)
     command(sock, SET_TEST_MODE, 1)
 
-    # Real samples already in flight arrive behind the command; let them pass before
-    # counting, or the switch-over reads as a break.
-    settle_until = time.monotonic() + 1.0
-    while time.monotonic() < settle_until:
-        sock.recv(1 << 16)
+    # Real samples already in flight arrive ahead of the counter; let them pass before
+    # counting, or the switch-over reads as breaks. A fixed second was enough once and then
+    # was not: the BL618's ring grew to 2.75 MiB, nearly two seconds of real samples queued
+    # behind a slow link, and every byte of them counted as a break. So wait for the counter
+    # itself, 4 KiB of unbroken ramp, for up to 10 s.
+    ramp_check = bytes(range(256)) * 18
+    tail = bytearray()
+    settle_until = time.monotonic() + 10.0
+    settled = False
+    while time.monotonic() < settle_until and not settled:
+        tail += sock.recv(1 << 16)
+        for i in range(len(tail) - 4096):
+            if tail[i + 1] == (tail[i] + 1) & 0xFF and tail[i:i + 4096] == ramp_check[tail[i]:tail[i] + 4096]:
+                settled = True
+                break
+        tail = tail[-4096:]
+    if not settled:
+        print("the counter did not start within 10 s: is test mode reaching the dongle?")
 
     expected = None
     total = breaks = lost = 0

@@ -14,7 +14,7 @@
 
 // The ring starts where the section does. It used to sit behind a 1 MiB guard over
 // 0xa8201300, a word of PSRAM that was zeroed every few minutes: the chip's unused
-// chip-to-chip interface (CCI) writing to the bus, which main.c now stops at boot
+// chip-to-chip interface (CCI) writing to the bus, which the SDK (v2.3.40 on) stops at boot
 // (bouffalo_sdk#272).
 RING_PLACEMENT static uint8_t g_ring[SAMPLE_RING_BYTES];
 

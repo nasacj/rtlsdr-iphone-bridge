@@ -108,18 +108,18 @@ RTL-SDR 的电来自板子的 `5V` 排针，前面有一个二极管，电压会
 
 ## 编译
 
-固件只能在 **x86_64 Linux** 上编。博流 SDK 里预编译的 Wi-Fi 库是 GCC 10.2 生成的 LTO 中间代码，
-只能用博流的 XuanTie GCC **v2.6.1** 链接（更新的 v2.10.2 会直接拒绝），而 v2.6.1 只有 x86_64 Linux 版。
-Windows 用户可以试试 WSL2（没有验证过）。
+固件在 **x86_64 Linux** 上用博流的 RISC-V **GCC 14.3**（Picolibc）编译，这是 SDK 唯一支持的编译器：
+SDK 里预编译的 Wi-Fi 库就是 GCC 14.3 编的。博流也发布了 arm64 Linux 和 Apple 芯片 macOS 版的同一编译器，
+`fetch-deps.sh` 只取 x86_64 Linux 版，其它平台没有试过。Windows 用户可以试试 WSL2（同样没有验证过）。
 
 ```bash
 git clone https://github.com/nasacj/rtlsdr-iphone-bridge.git
 cd rtlsdr-iphone-bridge
 
-# 取依赖：博流 SDK（约 2 GB）和 XuanTie GCC v2.6.1，都放在 firmware/deps/，版本固定
+# 取依赖：博流 SDK（约 2 GB）和它的 GCC 14.3，都放在 firmware/deps/，版本固定
 firmware/tools/fetch-deps.sh bl618
 
-export PATH=$PWD/firmware/deps/xuantie-gcc-2.6.1/bin:$PATH
+export PATH=$PWD/firmware/deps/gcc-riscv-14.3.0/bin:$PATH
 cd firmware/bl618_rtl_udp
 make
 ```

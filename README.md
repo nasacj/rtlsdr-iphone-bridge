@@ -124,18 +124,19 @@ measured on the first boards and the one part that had to change. Those two docu
 
 ## Build
 
-The firmware builds only on **x86_64 Linux**. The Wi-Fi library in Bouffalo's SDK is shipped as GCC 10.2 LTO
-bytecode, which links only with Bouffalo's XuanTie GCC **v2.6.1** (the newer v2.10.2 refuses it), and v2.6.1 exists
-only for x86_64 Linux. WSL2 on Windows may work; it has not been tried.
+The firmware builds on **x86_64 Linux** with Bouffalo's RISC-V **GCC 14.3** (Picolibc), the one compiler the SDK
+supports: its prebuilt Wi-Fi library is GCC 14.3 code. Bouffalo also publishes that compiler for arm64 Linux and
+Apple-silicon macOS; `fetch-deps.sh` fetches only the x86_64 Linux one, and the others have not been tried. WSL2 on
+Windows may work; it has not been tried either.
 
 ```bash
 git clone https://github.com/nasacj/rtlsdr-iphone-bridge.git
 cd rtlsdr-iphone-bridge
 
-# Bouffalo's SDK (about 2 GB) and XuanTie GCC v2.6.1, pinned, into firmware/deps/
+# Bouffalo's SDK (about 2 GB) and its GCC 14.3, pinned, into firmware/deps/
 firmware/tools/fetch-deps.sh bl618
 
-export PATH=$PWD/firmware/deps/xuantie-gcc-2.6.1/bin:$PATH
+export PATH=$PWD/firmware/deps/gcc-riscv-14.3.0/bin:$PATH
 cd firmware/bl618_rtl_udp
 make
 ```

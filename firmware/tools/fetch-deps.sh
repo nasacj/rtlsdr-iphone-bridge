@@ -5,7 +5,7 @@
 #
 #   fetch-deps.sh          the Teensy's (QNEthernet, rtl-sdr-blog)
 #   fetch-deps.sh bl618    those plus the BL618's. On Linux x86_64, the build host: the
-#                          Bouffalo SDK (2 GB) and XuanTie GCC. On a Mac, where the board is
+#                          Bouffalo SDK (2 GB) and its RISC-V GCC. On a Mac, where the board is
 #                          plugged in: only the SDK's flasher, plus newlib headers for
 #                          tools/check-bl618.sh.
 #
@@ -13,7 +13,7 @@
 #   rtl-sdr-blog                   librtlsdr reference copy (the build uses the vendored
 #                                  copy in common/librtlsdr; this is for diffing)
 #   bouffalo_sdk Apache-2.0        the BL618 board's SDK: FreeRTOS, lwIP, Wi-Fi, CherryUSB
-#   xuantie-gcc  GPL (the compiler) Bouffalo's T-HEAD RISC-V GCC for the BL618, Linux x86_64
+#   riscv gcc    GPL (the compiler) Bouffalo's RISC-V GCC 14.3 + Picolibc for the BL618, Linux x86_64
 #   newlib       BSD-style         headers only, for tools/check-bl618.sh on a Mac
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -22,14 +22,12 @@ mkdir -p "$deps/libraries"
 
 QNETHERNET_TAG=v0.37.0
 RTLSDR_BLOG_COMMIT=aed0ea19f3a273370a13c9009b96313c75d54c7b
-BOUFFALO_SDK_COMMIT=5fce0c8e895f22e247d5071318aa8d01cec2cb40  # 2026-10-27, SDK 2.3.37
+BOUFFALO_SDK_COMMIT=a1ff6ad1b90734e84bb6f9b2bf835bcf29e1acc5  # tag v2.3.40; its System_Post_Init stops the CCI (#272)
 NEWLIB=newlib-4.4.0.20231231
-# v2.6.1, not the newer v2.10.2 beside it, and not by preference: the SDK's prebuilt Wi-Fi
-# library (components/wireless/macsw/lib/libmacsw_bl616.a) is LTO bytecode from GCC 10.2,
-# and v2.10.2's GCC 10.4 refuses to link it ("LTO version 9.0 instead of the expected
-# 9.4"). Measured 2026-10-27 in an Ubuntu 24.04 container — our own sources compile with
-# v2.10.2, the link does not. v2.10.2 also needs glibc 2.36, which CentOS Stream 9 lacks.
-XUANTIE_GCC=xuantie-gcc-riscv-v2.6.1-linux-x86_64
+# The SDK supports exactly one compiler from v2.3.40 on: Bouffalo's standard
+# riscv64-unknown-elf GCC 14.3 with Picolibc (docs/standard_riscv_toolchain.md in the SDK).
+# Its prebuilt Wi-Fi library is GCC 14.3 code too, so the SDK and the compiler move together.
+RISCV_GCC=gcc-riscv-14.3.0-linux-x86_64
 
 q="$deps/libraries/QNEthernet"
 if [ ! -d "$q" ]; then
@@ -77,11 +75,11 @@ fi
 echo "newlib headers ($NEWLIB)"
 
 if [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ]; then
-  t="$deps/xuantie-gcc-2.6.1"
+  t="$deps/gcc-riscv-14.3.0"
   if [ ! -d "$t" ]; then
     mkdir -p "$t.tmp"
-    curl -sSL "https://github.com/bouffalolab/toolchain/releases/download/default/$XUANTIE_GCC.tar.xz" | tar xJ -C "$t.tmp"
+    curl -sSL "https://github.com/bouffalolab/toolchain/releases/download/default/$RISCV_GCC.tar.xz" | tar xJ -C "$t.tmp"
     mv "$t.tmp"/* "$t" && rmdir "$t.tmp"
   fi
-  echo "xuantie-gcc: $("$t/bin/riscv64-unknown-elf-gcc" --version | head -1)"
+  echo "riscv gcc: $("$t/bin/riscv64-unknown-elf-gcc" --version | head -1)"
 fi
